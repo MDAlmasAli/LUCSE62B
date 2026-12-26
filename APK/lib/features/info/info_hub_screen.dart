@@ -42,6 +42,13 @@ class InfoHubScreen extends StatelessWidget {
       '/info/teacher-routine',
     ),
     _Section(
+      Icons.meeting_room_rounded,
+      'Free Rooms',
+      'Which rooms are free right now',
+      Color(0xFF14B8A6),
+      '/info/free-rooms',
+    ),
+    _Section(
       Icons.event_note_rounded,
       'Exam Schedule',
       'Mid & final term routine',
