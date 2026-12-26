@@ -1,7 +1,9 @@
 // Rows copied from the Spring 2027 department routine's Sunday tab.
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lucse62b/core/free_rooms.dart';
+import 'package:lucse62b/features/info/free_rooms_screen.dart';
 
 const _days = ['SATURDAY', 'SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY'];
 
@@ -90,8 +92,78 @@ void main() {
     expect(fri.free.length, d.rooms.length);
   });
 
+  test('whole-day view per room', () {
+    final d = _data();
+    final info = d.byDay['SUNDAY'];
+    final slots = daySlots(info);
+    expect(slots.length, 8);
+    expect(slots[4].isBreak, isTrue);
+    final lab = roomSlots(info, 'PHYSICS LAB');
+    expect(lab.map((p) => p?.classes.first.group).toList(),
+        [null, null, null, null, null, '68-B', null, null]);
+    final a2 = roomSlots(info, 'ACL-2');
+    expect(a2.map((p) => p?.classes.first.group).toList(),
+        ['62-C', '62-C', '62-A', '62-G', null, '62-G', '62-G', '62-G']);
+    final s = roomStatus(d, 'SUNDAY', 9 * 60);
+    expect(_find(s, 'PHYSICS LAB').next?.start, 790);
+  });
+
+  test('one room: free windows and search', () {
+    final d = _data();
+    final info = d.byDay['SUNDAY'];
+    expect(freeGaps(info, 'PHYSICS LAB'), [
+      (start: 530, end: 790),
+      (start: 850, end: 970),
+    ]);
+    expect(freeGaps(info, 'ACL-2'), [(start: 770, end: 790)]);
+    expect(findRoom(d.rooms, 'acl 4'), 'ACL-4');
+    expect(findRoom(d.rooms, 'acl4'), 'ACL-4');
+    expect(findRoom(d.rooms, 'physics lab'), 'PHYSICS LAB');
+    expect(findRoom(d.rooms, 'zzz'), isNull);
+  });
+
   test('Dhaka time is UTC+6', () {
     expect(dhakaNow(DateTime.utc(2026, 12, 26, 18, 30)), (day: 'SUNDAY', min: 30));
     expect(dhakaNow(DateTime.utc(2026, 12, 27, 3, 0)), (day: 'SUNDAY', min: 540));
+  });
+
+  group('screen', () {
+    Future<void> pump(WidgetTester t, DateTime utc) async {
+      t.view.physicalSize = const Size(1080, 12000); // phone width, tall enough to build every row
+      t.view.devicePixelRatio = 3.0; // 360 dp wide
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        home: FreeRoomsScreen(loader: () async => _data(), now: () => utc),
+      ));
+      await t.pumpAndSettle();
+    }
+
+    testWidgets('opens on the whole day at night', (t) async {
+      await pump(t, DateTime.utc(2026, 12, 26, 18, 44)); // Sun 12:44 AM Dhaka
+      expect(find.text("Sunday: each room's free and busy periods. Tap a time to pick it."), findsOneWidget);
+      expect(find.text('Break'), findsOneWidget);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('right now cards during classes', (t) async {
+      await pump(t, DateTime.utc(2026, 12, 27, 3, 0)); // Sun 9:00 AM Dhaka
+      expect(find.text('In use until 12:50 PM'), findsWidgets);
+      expect(find.textContaining('Next class 1:10 PM–2:10 PM'), findsOneWidget);
+      await t.tap(find.text('Whole day'));
+      await t.pumpAndSettle();
+      expect(find.text('Free'), findsWidgets);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('search one room', (t) async {
+      await pump(t, DateTime.utc(2026, 12, 27, 3, 0));
+      await t.enterText(find.byType(TextField), 'physics lab');
+      await t.pumpAndSettle();
+      expect(find.text('PHYSICS LAB'), findsWidgets);
+      expect(find.text('Free now until 1:10 PM'), findsOneWidget);
+      expect(find.text('This week'.toUpperCase()), findsOneWidget);
+      expect(find.text('Free all day (no classes)'), findsNWidgets(6));
+      expect(t.takeException(), isNull);
+    });
   });
 }
