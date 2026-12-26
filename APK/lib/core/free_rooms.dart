@@ -37,7 +37,14 @@ class RoomState {
   final String room;
   final int? until; // free: next class start (null = rest of day); busy: end of block
   final List<RoomClass> classes; // busy: current class; free: next class
-  const RoomState(this.room, this.until, this.classes);
+  final RoomPeriod? next; // free: the next class period
+  const RoomState(this.room, this.until, this.classes, [this.next]);
+}
+
+class DaySlot {
+  final int start, end;
+  const DaySlot(this.start, this.end);
+  bool get isBreak => end - start < 30;
 }
 
 class RoomStatus {
@@ -226,7 +233,8 @@ RoomStatus roomStatus(FreeRoomsData data, String day, int min) {
       continue;
     }
     final next = blocks.where((b) => b.start > min).firstOrNull;
-    free.add(RoomState(room, next?.start, next?.periods.first.classes ?? const []));
+    final np = next?.periods.first;
+    free.add(RoomState(room, next?.start, np?.classes ?? const [], np));
   }
 
   free.sort((a, b) {
@@ -245,4 +253,49 @@ RoomStatus roomStatus(FreeRoomsData data, String day, int min) {
   final t = (at ?? DateTime.now()).toUtc().add(const Duration(hours: 6));
   const names = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
   return (day: names[t.weekday - 1], min: t.hour * 60 + t.minute);
+}
+
+/// The day's periods, in order, one per start time.
+List<DaySlot> daySlots(RoomDay? info) {
+  final seen = <int>{};
+  final out = <DaySlot>[
+    for (final s in info?.slots ?? const <({int start, int end})>[])
+      if (seen.add(s.start)) DaySlot(s.start, s.end),
+  ]..sort((a, b) => a.start.compareTo(b.start));
+  return out;
+}
+
+/// For each of [daySlots], the class in [room] then, or null when free.
+List<RoomPeriod?> roomSlots(RoomDay? info, String room) {
+  final periods = [for (final b in info?.busy[room] ?? const <RoomBlock>[]) ...b.periods];
+  return [
+    for (final sl in daySlots(info))
+      periods.where((p) => p.start < sl.end && sl.start < p.end).firstOrNull,
+  ];
+}
+
+/// Free windows in [room] during the day's class hours, back-to-back periods joined.
+List<({int start, int end})> freeGaps(RoomDay? info, String room) {
+  final slots = daySlots(info);
+  final busy = roomSlots(info, room);
+  final gaps = <({int start, int end})>[];
+  for (var i = 0; i < slots.length; i++) {
+    if (busy[i] != null) continue;
+    if (gaps.isNotEmpty && gaps.last.end >= slots[i].start) {
+      final last = gaps.removeLast();
+      gaps.add((start: last.start, end: slots[i].end > last.end ? slots[i].end : last.end));
+    } else {
+      gaps.add((start: slots[i].start, end: slots[i].end));
+    }
+  }
+  return gaps;
+}
+
+/// "acl4", "ACL 4" → "ACL-4" when the routine has it.
+String? findRoom(List<String> rooms, String query) {
+  final q = normalizeRoom(query);
+  if (q.isEmpty) return null;
+  if (rooms.contains(q)) return q;
+  String bare(String s) => s.replaceAll(RegExp(r'[^A-Z0-9]'), '');
+  return rooms.where((r) => bare(r) == bare(q)).firstOrNull;
 }

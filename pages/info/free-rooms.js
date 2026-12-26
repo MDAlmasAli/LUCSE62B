@@ -8,6 +8,8 @@ let _frDay        = null;   /* selected day, e.g. 'SUNDAY' */
 let _frMin        = null;   /* selected time in minutes since midnight */
 let _frLive       = true;   /* following the clock (Asia/Dhaka) */
 let _frFilter     = 'ALL';
+let _frView       = null;   /* 'now' | 'day'; null = pick by the time */
+let _frRoom       = '';     /* one room picked in the search box */
 let _frTimer      = null;
 
 const _FR_BUILDINGS = {
@@ -141,7 +143,8 @@ function _frStatus(data, day, min) {
       return;
     }
     const next = blocks.find(b => b.start > min);
-    free.push({ room, until: next ? next.start : null, next: next ? next.classes : null });
+    const np = next ? next.periods[0] : null;
+    free.push({ room, until: next ? next.start : null, next: np });
   });
 
   free.sort((a, b) => (b.until ?? 1e9) - (a.until ?? 1e9) || a.room.localeCompare(b.room, 'en', { numeric: true }));
@@ -173,7 +176,7 @@ function _frInjectCSS() {
     .fr-sec-title{font-size:0.72rem;font-weight:700;color:var(--text-secondary);letter-spacing:0.05em;
       text-transform:uppercase;margin:18px 0 10px;}
     .fr-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;}
-    .fr-card{border-radius:12px;padding:11px 12px;border:1px solid var(--border);}
+    .fr-card{border-radius:12px;padding:11px 12px;border:1px solid var(--border);cursor:pointer;}
     .fr-card.free{background:rgba(16,185,129,0.07);border-color:rgba(16,185,129,0.3);}
     .fr-card.busy{background:rgba(244,63,94,0.06);border-color:rgba(244,63,94,0.25);}
     .fr-room{font-size:0.92rem;font-weight:800;color:var(--text);letter-spacing:0.02em;}
@@ -181,7 +184,30 @@ function _frInjectCSS() {
     .fr-card.free .fr-until{color:#10b981;}
     .fr-card.busy .fr-until{color:#f43f5e;}
     .fr-meta{font-size:0.66rem;color:var(--text-secondary);margin-top:3px;line-height:1.35;}
-    .fr-empty{font-size:0.78rem;color:var(--text-secondary);opacity:0.7;}`;
+    .fr-empty{font-size:0.78rem;color:var(--text-secondary);opacity:0.7;}
+    .fr-tabs{display:inline-flex;border:1px solid var(--border);border-radius:12px;overflow:hidden;margin-bottom:14px;}
+    .fr-tab{padding:8px 14px;background:transparent;border:0;color:var(--text-secondary);font-size:0.78rem;
+      font-weight:700;cursor:pointer;font-family:'Inter',sans-serif;}
+    .fr-tab.on{background:rgba(45,212,191,0.15);color:#2dd4bf;}
+    .fr-strip{display:flex;gap:2px;margin-top:8px;}
+    .fr-strip span{flex:1;height:6px;border-radius:2px;background:rgba(16,185,129,0.45);}
+    .fr-strip span.b{background:rgba(244,63,94,0.6);}
+    .fr-strip span.k{background:rgba(148,163,184,0.25);}
+    .fr-strip span.cur{outline:2px solid var(--text);outline-offset:1px;}
+    .fr-legend{display:flex;gap:14px;font-size:0.7rem;color:var(--text-secondary);margin:0 0 10px;flex-wrap:wrap;}
+    .fr-legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px;}
+    .fr-table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;border:1px solid var(--border);border-radius:12px;}
+    .fr-table{border-collapse:collapse;width:100%;min-width:720px;font-size:0.68rem;}
+    .fr-table th,.fr-table td{border:1px solid var(--border);padding:6px 5px;text-align:center;vertical-align:middle;}
+    .fr-table thead th{background:rgba(255,255,255,0.04);color:var(--text-secondary);font-weight:700;white-space:nowrap;cursor:pointer;}
+    .fr-table thead th.cur{background:rgba(45,212,191,0.18);color:#2dd4bf;}
+    .fr-table th.fr-rh{position:sticky;left:0;z-index:1;background:var(--surface);color:var(--text);font-weight:800;
+      text-align:left;white-space:nowrap;cursor:default;}
+    .fr-table td.f{background:rgba(16,185,129,0.09);color:#10b981;font-weight:700;}
+    .fr-table td.b{background:rgba(244,63,94,0.10);color:var(--text);}
+    .fr-table td.b small{display:block;color:var(--text-secondary);font-size:0.6rem;margin-top:1px;}
+    .fr-table td.k{background:rgba(148,163,184,0.08);color:var(--text-secondary);}
+    .fr-table td.cur{box-shadow:inset 0 0 0 2px #2dd4bf;}`;
   document.head.appendChild(s);
 }
 
@@ -228,6 +254,13 @@ async function loadFreeRooms(body) {
       <input id="frTime" class="fr-time" type="time" aria-label="Time" />
       <button id="frNow" class="fr-now-btn" type="button"><i class="fa-solid fa-clock"></i> Now</button>
       <select id="frFilter" class="fr-select" aria-label="Building">${filterOpts}</select>
+      <input id="frRoom" class="fr-time" list="frRoomList" placeholder="Search a room, e.g. ACL-4"
+        aria-label="Room" autocomplete="off" style="min-width:190px;" />
+      <datalist id="frRoomList">${_frData.rooms.map(r => `<option value="${escH(r)}"></option>`).join('')}</datalist>
+    </div>
+    <div class="fr-tabs">
+      <button type="button" class="fr-tab" data-view="now">Right now</button>
+      <button type="button" class="fr-tab" data-view="day">Whole day</button>
     </div>
     <div id="frChips" class="fr-chips"></div>
     <div id="frResult"></div>`;
@@ -246,6 +279,19 @@ async function loadFreeRooms(body) {
   });
   document.getElementById('frFilter').addEventListener('change', e => { _frFilter = e.target.value; _frRender(); });
   document.getElementById('frFilter').value = _frFilter;
+  const roomIn = document.getElementById('frRoom');
+  roomIn.value = _frRoom;
+  roomIn.addEventListener('input', () => {
+    const q = _frRoomName(roomIn.value);
+    const hit = _frData.rooms.find(r => r === q) ||
+      (q.length >= 2 ? _frData.rooms.filter(r => r.replace(/[^A-Z0-9]/g, '') === q.replace(/[^A-Z0-9]/g, ''))[0] : null);
+    const next = q ? (hit || '') : '';
+    if (next !== _frRoom || !q) { _frRoom = next; _frRender(); }
+  });
+  body.querySelectorAll('.fr-tab').forEach(b =>
+    b.addEventListener('click', () => {
+      _frView = b.dataset.view; _frRoom = ''; roomIn.value = ''; _frRender();
+    }));
   document.getElementById('frChips').addEventListener('click', e => {
     const b = e.target.closest('.fr-chip');
     if (b) _frPick(Number(b.dataset.min));
@@ -266,6 +312,80 @@ function _frPick(min) {
   _frLive = false; _frMin = min; _frRender();
 }
 
+/* One row per slot of the day: the class in that room, or null when free. */
+function _frRoomSlots(info, room) {
+  const periods = (info?.busy[room] || []).flatMap(b => b.periods);
+  return _frDaySlots(info).map(sl => periods.find(p => p.start < sl.end && sl.start < p.end) || null);
+}
+
+function _frDaySlots(info) {
+  const seen = new Set();
+  return (info?.slots || [])
+    .filter(sl => !seen.has(sl.start) && seen.add(sl.start))
+    .sort((a, b) => a.start - b.start)
+    .map(sl => ({ ...sl, isBreak: sl.end - sl.start < 30 }));
+}
+
+/* Free windows in a room during the day's class hours. */
+function _frFreeGaps(info, room) {
+  const slots = _frDaySlots(info);
+  const gaps = [];
+  _frRoomSlots(info, room).forEach((p, i) => {
+    if (p) return;
+    const last = gaps[gaps.length - 1];
+    if (last && last.end >= slots[i].start) last.end = Math.max(last.end, slots[i].end);
+    else gaps.push({ start: slots[i].start, end: slots[i].end });
+  });
+  return gaps;
+}
+
+function _frRoomView(room, head, hint) {
+  const info = _frData.byDay[_frDay];
+  const slots = _frDaySlots(info);
+  const st = _frStatus(_frData, _frDay, _frMin);
+  const dayName = DAY_DISPLAY[_frDay] || _frDay;
+  const at = `${_frLive ? 'now' : 'at ' + _frFmt(_frMin)}`;
+  const f = st.free.find(x => x.room === room), b = st.busy.find(x => x.room === room);
+  const cls = list => list.map(c => `${escH(c.code)} · ${escH(c.group)}`).join(', ');
+
+  let status;
+  if (b) status = `<span style="color:#f43f5e;">In use ${at}</span> until ${_frFmt(b.until)} (${cls(b.classes)})`;
+  else if (f && f.until != null) status = `<span style="color:#10b981;">Free ${at}</span> until ${_frFmt(f.until)}`;
+  else status = `<span style="color:#10b981;">Free ${at}</span> for the rest of ${dayName}`;
+
+  const curIdx = slots.findIndex(sl => _frMin >= sl.start && _frMin < sl.end);
+  const dayRows = slots.length ? _frRoomSlots(info, room).map((p, i) => {
+    const sl = slots[i];
+    const what = sl.isBreak ? '<span style="opacity:.6;">Break</span>'
+      : p ? `<span style="color:#f43f5e;font-weight:700;">Class</span> ${cls(p.classes)}`
+          : '<span style="color:#10b981;font-weight:700;">Free</span>';
+    return `<tr${i === curIdx ? ' style="box-shadow:inset 3px 0 0 #2dd4bf;"' : ''}>
+      <th class="fr-rh" style="position:static;">${_frFmt(sl.start)} – ${_frFmt(sl.end)}</th><td style="text-align:left;">${what}</td></tr>`;
+  }).join('') : '';
+
+  const week = ROUTINE_DAY_NAMES.map(d => {
+    const di = _frData.byDay[d];
+    const hasClasses = !!(di && Object.keys(di.busy).length);
+    let txt;
+    if (!hasClasses) txt = 'Free all day (no classes)';
+    else {
+      const gaps = _frFreeGaps(di, room).filter(g => g.end - g.start >= 30);
+      txt = gaps.length ? 'Free ' + gaps.map(g => `${_frFmt(g.start)}–${_frFmt(g.end)}`).join(', ')
+                        : 'No free period in class hours';
+    }
+    return `<tr${d === _frDay ? ' style="box-shadow:inset 3px 0 0 #2dd4bf;"' : ''}>
+      <th class="fr-rh" style="position:static;">${DAY_DISPLAY[d]}</th><td style="text-align:left;">${txt}</td></tr>`;
+  }).join('');
+
+  return head + `
+    <div class="fr-summary" style="font-size:1rem;"><strong>${escH(room)}</strong> · ${status}</div>
+    ${dayRows ? `<div class="fr-sec-title">${dayName}</div>
+      <div class="fr-table-wrap"><table class="fr-table" style="min-width:0;"><tbody>${dayRows}</tbody></table></div>`
+      : `<div class="fr-summary">No classes on ${dayName}, so ${escH(room)} is free all day.</div>`}
+    <div class="fr-sec-title">This week</div>
+    <div class="fr-table-wrap"><table class="fr-table" style="min-width:0;"><tbody>${week}</tbody></table></div>` + hint;
+}
+
 function _frRender() {
   const out = document.getElementById('frResult');
   if (!out || !_frData) return;
@@ -276,46 +396,106 @@ function _frRender() {
   document.getElementById('frNow').classList.toggle('on', _frLive);
 
   const info = _frData.byDay[_frDay];
-  const starts = [...new Set((info?.slots || []).map(s => s.start))].sort((a, b) => a - b);
-  document.getElementById('frChips').innerHTML = starts.map(st => {
-    const slot = info.slots.find(s => s.start === st);
-    const on = !_frLive && _frMin >= slot.start && _frMin < slot.end;
-    return `<button type="button" class="fr-chip${on ? ' on' : ''}" data-min="${st}">${_frFmt(st)}</button>`;
+  const slots = _frDaySlots(info);
+  const st = _frStatus(_frData, _frDay, _frMin);
+  const outside = !st.hasClasses || _frMin < st.dayStart || _frMin >= st.dayEnd;
+  const view = _frView || (outside && st.hasClasses ? 'day' : 'now');
+  document.querySelectorAll('.fr-tab').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+
+  document.getElementById('frChips').innerHTML = slots.filter(sl => !sl.isBreak).map(sl => {
+    const on = !_frLive && _frMin >= sl.start && _frMin < sl.end;
+    return `<button type="button" class="fr-chip${on ? ' on' : ''}" data-min="${sl.start}">${_frFmt(sl.start)}</button>`;
   }).join('');
 
-  const st = _frStatus(_frData, _frDay, _frMin);
-  const keep = x => _frFilter === 'ALL' || _frBuildingOf(x.room) === _frFilter;
+  const keep = x => _frFilter === 'ALL' || _frBuildingOf(x.room ?? x) === _frFilter;
   const free = st.free.filter(keep), busy = st.busy.filter(keep);
   const when = `${_frLive ? 'Now' : DAY_DISPLAY[_frDay] || _frDay}, ${_frFmt(_frMin)}`;
+  const dayName = DAY_DISPLAY[_frDay] || _frDay;
 
   let note = '';
-  if (!st.hasClasses) note = `No classes on ${DAY_DISPLAY[_frDay] || _frDay}, so every room is free.`;
+  if (!st.hasClasses) note = `No classes on ${dayName}, so every room is free.`;
   else if (_frMin < st.dayStart) note = `Classes start at ${_frFmt(st.dayStart)}.`;
   else if (_frMin >= st.dayEnd) note = `Classes are over for the day.`;
 
-  const groupTxt = cls => cls.map(c => `${escH(c.code)} · ${escH(c.group)}`).join('<br>');
+  const head = `
+    <div class="rt-sync"><div class="rt-sync-dot"></div><span>${when} · Asia/Dhaka</span></div>`;
+  const hint = `<div class="rt-tf-hint" style="margin-top:16px;">Rooms come from the department class routine. A room missing from the routine is not listed, and makeup or extra classes are not shown.</div>`;
+
+  if (_frRoom) {
+    document.querySelectorAll('.fr-tab').forEach(b => b.classList.remove('on'));
+    out.innerHTML = _frRoomView(_frRoom, head, hint);
+    return;
+  }
+
+  if (view === 'day') {
+    if (!st.hasClasses) {
+      out.innerHTML = head + `<div class="fr-summary">${note}</div>` + hint;
+      return;
+    }
+    const curIdx = slots.findIndex(sl => _frMin >= sl.start && _frMin < sl.end);
+    const rows = _frData.rooms.filter(keep).map(room => {
+      const cells = _frRoomSlots(info, room).map((p, i) => {
+        const cur = i === curIdx ? ' cur' : '';
+        if (slots[i].isBreak) return `<td class="k${cur}">–</td>`;
+        if (!p) return `<td class="f${cur}">Free</td>`;
+        const c = p.classes[0];
+        const more = p.classes.length > 1 ? ` +${p.classes.length - 1}` : '';
+        return `<td class="b${cur}">${escH(c.code)}<small>${escH(c.group)}${more}</small></td>`;
+      }).join('');
+      return `<tr><th class="fr-rh">${escH(room)}</th>${cells}</tr>`;
+    }).join('');
+    const ths = slots.map((sl, i) =>
+      `<th class="${i === curIdx ? 'cur' : ''}" data-min="${sl.start}">${sl.isBreak ? 'Break' : `${_frFmt(sl.start)}<br>${_frFmt(sl.end)}`}</th>`
+    ).join('');
+    out.innerHTML = head + `
+      <div class="fr-summary">${dayName}: each room's free and busy periods.
+        ${curIdx >= 0 ? 'The outlined column is the time you picked.' : ''}</div>
+      <div class="fr-legend"><span><i style="background:rgba(16,185,129,0.45)"></i>Free</span>
+        <span><i style="background:rgba(244,63,94,0.6)"></i>Class (course, batch-section)</span></div>
+      <div class="fr-table-wrap"><table class="fr-table">
+        <thead><tr><th class="fr-rh">Room</th>${ths}</tr></thead><tbody>${rows}</tbody></table></div>` + hint;
+    out.querySelectorAll('.fr-table thead th[data-min]').forEach(th =>
+      th.addEventListener('click', () => _frPick(Number(th.dataset.min))));
+    return;
+  }
+
+  const curIdx = slots.findIndex(sl => _frMin >= sl.start && _frMin < sl.end);
+  const strip = room => slots.length ? `<div class="fr-strip" title="Whole day">${
+    _frRoomSlots(info, room).map((p, i) =>
+      `<span class="${slots[i].isBreak ? 'k' : p ? 'b' : ''}${i === curIdx ? ' cur' : ''}"></span>`).join('')
+  }</div>` : '';
+  const cls = list => list.map(c => `${escH(c.code)} · ${escH(c.group)}`).join('<br>');
 
   const freeCards = free.map(r => `
-    <div class="fr-card free">
+    <div class="fr-card free" data-room="${escH(r.room)}">
       <div class="fr-room">${escH(r.room)}</div>
       <div class="fr-until">${r.until == null ? 'Free for the rest of the day' : 'Free until ' + _frFmt(r.until)}</div>
-      ${r.next ? `<div class="fr-meta">Next: ${groupTxt(r.next)}</div>` : ''}
+      ${r.next ? `<div class="fr-meta">Next class ${_frFmt(r.next.start)}–${_frFmt(r.next.end)}: ${cls(r.next.classes)}</div>` : ''}
+      ${strip(r.room)}
     </div>`).join('');
 
   const busyCards = busy.map(r => `
-    <div class="fr-card busy">
+    <div class="fr-card busy" data-room="${escH(r.room)}">
       <div class="fr-room">${escH(r.room)}</div>
       <div class="fr-until">In use until ${_frFmt(r.until)}</div>
-      <div class="fr-meta">${groupTxt(r.classes)}</div>
+      <div class="fr-meta">${cls(r.classes)}</div>
+      ${strip(r.room)}
     </div>`).join('');
 
-  out.innerHTML = `
-    <div class="rt-sync"><div class="rt-sync-dot"></div><span>${when} · Asia/Dhaka</span></div>
-    <div class="fr-summary"><strong>${free.length}</strong> of ${free.length + busy.length} rooms free.
+  out.innerHTML = head + `
+    <div class="fr-summary"><strong>${free.length}</strong> of ${free.length + busy.length} rooms free at ${_frFmt(_frMin)}.
       ${note ? `<span style="color:var(--text-secondary);">${note}</span>` : ''}</div>
+    ${slots.length ? `<div class="fr-legend"><span>Bar under each room = its whole day:</span>
+      <span><i style="background:rgba(16,185,129,0.45)"></i>free</span>
+      <span><i style="background:rgba(244,63,94,0.6)"></i>class</span></div>` : ''}
     <div class="fr-sec-title"><i class="fa-solid fa-door-open" style="margin-right:6px;color:#10b981;"></i>Free rooms</div>
     ${freeCards ? `<div class="fr-grid">${freeCards}</div>` : '<div class="fr-empty">No free rooms at this time.</div>'}
     ${busyCards ? `<div class="fr-sec-title"><i class="fa-solid fa-door-closed" style="margin-right:6px;color:#f43f5e;"></i>In use</div>
-      <div class="fr-grid">${busyCards}</div>` : ''}
-    <div class="rt-tf-hint" style="margin-top:16px;">Rooms come from the department class routine. A room missing from the routine is not listed, and makeup or extra classes are not shown.</div>`;
+      <div class="fr-grid">${busyCards}</div>` : ''}` + hint;
+  out.querySelectorAll('.fr-card[data-room]').forEach(c => c.addEventListener('click', () => {
+    _frRoom = c.dataset.room;
+    document.getElementById('frRoom').value = _frRoom;
+    _frRender();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }));
 }
