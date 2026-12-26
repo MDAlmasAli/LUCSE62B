@@ -735,6 +735,7 @@
       /* ── Routines ── */
       { id: 'routine',         label: 'Class Routine',    icon: 'fa-solid fa-calendar-week',        color: '#a78bfa', group: 'Routines' },
       { id: 'teacher-routine', label: 'Teacher Routine',  icon: 'fa-solid fa-chalkboard-user',      color: '#34d399', group: 'Routines' },
+      { id: 'free-rooms',      label: 'Free Rooms',       icon: 'fa-solid fa-door-open',            color: '#2dd4bf', group: 'Routines' },
       { id: 'course-teachers', label: 'Course List',      icon: 'fa-solid fa-person-chalkboard',    color: '#22d3ee', group: 'Routines' },
       { id: 'mid-routine',     label: 'Mid Term',         icon: 'fa-solid fa-calendar-check',       color: '#4ade80', group: 'Routines' },
       { id: 'final-routine',   label: 'Final Term',       icon: 'fa-solid fa-calendar-xmark',       color: '#f87171', group: 'Routines' },
@@ -963,6 +964,7 @@
     const SECTION_SCRIPTS = {
       'routine':          'info/routine.js',
       'teacher-routine':  'info/teacher-routine.js',
+      'free-rooms':       'info/free-rooms.js',
       'course-teachers':  'info/course-teachers.js',
       'mid-routine':      'info/exam.js',
       'final-routine':    'info/exam.js',
@@ -983,6 +985,7 @@
       
       if (item.id === 'routine')          { loadRoutine(body);               return; }
       if (item.id === 'teacher-routine') { loadTeacherRoutine(body);        return; }
+      if (item.id === 'free-rooms')      { loadFreeRooms(body);             return; }
       if (item.id === 'course-teachers') { loadCourseTeachers(body);        return; }
       if (item.id === 'mid-routine')     { loadExamRoutine(body, 'mid');    return; }
       if (item.id === 'final-routine')   { loadExamRoutine(body, 'final');  return; }
