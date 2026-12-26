@@ -28,10 +28,14 @@ days, then asked for it on 2026-09-27; that batch is now out. The next batch wen
 
 ## Waiting for the next release
 
+Version set to **1.1.47+63** and the release notes in `publish.bat` written for this batch
+(2026-12-27, at the owner's request). Not built or published yet.
+
 - **Free Rooms** (2026-12-27, `lib/core/free_rooms.dart`, `lib/features/info/free_rooms_screen.dart`,
   Info hub, router). Shows which rooms are free on a day and time (Asia/Dhaka, live by default),
   until when, and which are in use until when, from the same routine sheets as Class Routine.
-  Pinned by `test/free_rooms_test.dart`. Already live on the website as the Info page's Free Rooms tab.
+  Also a Whole day table (every room against every period) and a room search (free now, the
+  day's periods, free times for each day of the week). Pinned by `test/free_rooms_test.dart`. Already live on the website as the Info page's Free Rooms tab.
 
 ## Shipped in v1.1.46+62
 
