@@ -17,6 +17,7 @@ import '../features/info/course_teachers_screen.dart';
 import '../features/info/course_list_screen.dart';
 import '../features/info/routine_screen.dart';
 import '../features/info/teacher_routine_screen.dart';
+import '../features/info/free_rooms_screen.dart';
 import '../features/info/semester_screen.dart';
 import '../features/info/teachers_screen.dart';
 import '../features/notice/notice_screen.dart';
@@ -92,6 +93,10 @@ GoRouter buildRouter() {
       GoRoute(
         path: '/info/teacher-routine',
         builder: (_, _) => const TeacherRoutineScreen(),
+      ),
+      GoRoute(
+        path: '/info/free-rooms',
+        builder: (_, _) => const FreeRoomsScreen(),
       ),
       GoRoute(path: '/info/exam', builder: (_, _) => const ExamScreen()),
       GoRoute(

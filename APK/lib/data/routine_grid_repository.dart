@@ -1,4 +1,5 @@
 import '../core/routine_cells.dart';
+import '../core/free_rooms.dart';
 import '../core/sheets_api.dart';
 import '../core/supa.dart';
 import 'session.dart';
@@ -659,6 +660,13 @@ class RoutineGridRepository {
       groups.add(GridGroup(days, allTimes, breakTimes));
     }
     return groups;
+  }
+
+  /// Every room in the routine and when it is taken, for the Free Rooms screen.
+  Future<FreeRoomsData> loadFreeRooms() async {
+    await load(); // ensures caches are populated
+    final tables = _allDayTables ?? const <SheetTable>[];
+    return buildFreeRooms(_days, [for (final t in tables) (cols: t.cols, rows: t.rows)]);
   }
 
   /// Scan the cached routine (all sections, all days) and group every class by
